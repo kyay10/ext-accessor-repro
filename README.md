@@ -1,27 +1,59 @@
-| :memo: | There is a matching reproducer for the Groovy DSL [here](https://github.com/gradle/gradle-issue-reproducer/tree/groovy-dsl) |
-|---|---|
+# Generated accessors reference ERROR-deprecated extension receivers
 
-# Gradle issue reproducer
+Generated accessors reference a type that is deprecated with `DeprecationLevel.ERROR` in receiver position, without the
+`@Suppress("DEPRECATION_ERROR")` that Gradle emits for accessors whose element type is deprecated (gradle/gradle#33585).
 
-This is a template repository to create reproducer projects for Gradle issues.
-The template contains a GitHub Action definition that runs a Gradle build upon each code change.
-To quickly learn how it works, check the following screencast:
+## Structure
 
-https://user-images.githubusercontent.com/419883/147940456-d0c96c90-f2b5-4574-8133-09647db9545a.mov
+- `plugin/` — an included build producing `broken-accessor-plugin` (`com.example:broken-accessor-plugin:1.0`). Its
+  `BrokenPlugin` registers a project extension of type `DeprecatedExtension`, which is `DeprecationLevel.ERROR`
+  -deprecated and implements `ExtensionAware`.
+- `src/main/kotlin/broken-convention.gradle.kts` — a precompiled script plugin that applies `broken-accessor-plugin` in
+  its `plugins {}` block, which triggers accessor generation.
+- `build.gradle.kts` — applies `kotlin-dsl` and puts the plugin on the script classpath.
 
-## How to use the template
+Gradle generates receiver-typed accessors:
 
-- Fork this repository
-  - On the main page, click the `Use this Template` button
-  - Specify the user/org name and a repository name
-  - Select `Public` for repository type
-  - Select `Include all branches`
-  - Click `Create Repository from template`
-- Modify the project in the repository to reproduce the issue
-  - You can clone your new forked repository locally and push changes, as usual
-  - You can also edit your reproducer in an online editor by replacing `github.com` with `github.dev` in the URL (or by pressing the '.' key on the keyboard).
-- Adjust the [GitHub Action file](.github/workflows/run-reproducer.yml)
-  - You can configure the executed Gradle tasks as well as the environment (task options, log level, JVM version, operating system, etc)
-  - The documentation for the Gradle GitHub Action is available [here](https://github.com/gradle/actions/blob/main/docs/setup-gradle.md)
-- Verify that the reproducer exhibits the problem on the [GitHub Action page](https://github.com/gradle/gradle-issue-reproducer/actions)
-- Link your reproducer to the issue
+```kotlin
+internal
+val repro.DeprecatedExtension.`ext`: org.gradle.api.plugins.ExtraPropertiesExtension get() = ...
+```
+
+## Run
+
+```
+gradle compileKotlin
+```
+
+Tested with Gradle 9.9.4.
+
+## Expected failure
+
+`compileKotlin` fails with `DEPRECATION_ERROR` pointing at generated code:
+
+```
+e: .../build/generated-sources/kotlin-dsl-accessors/.../Accessors....kt:65:11
+   'class DeprecatedExtension : ExtensionAware' is deprecated. Use the replacement instead.
+e: .../build/generated-sources/kotlin-dsl-accessors/.../Accessors....kt:72:11
+   (same)
+```
+
+For comparison, the accessor for `Project.deprecated` (deprecated element type, not receiver)
+carries the suppression and compiles fine:
+
+```kotlin
+@Suppress("DEPRECATION_ERROR")
+@Deprecated(...)
+internal val Project.`deprecated`: repro.DeprecatedExtension get() = ...
+```
+
+## Real-world case
+
+KGP 2.5.0 escalates the `org.jetbrains.kotlin.gradle.targets.wasm.d8.D8RootExtension` deprecation to `ERROR`, which
+breaks any build logic whose precompiled script plugins apply it. This reproducer replaces that dependency with a
+synthetic equivalent.
+
+## AI disclosure
+
+This reproducer and README are AI-generated. The problem was discovered by a human, who checked the reproducer for
+accuracy.

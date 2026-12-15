@@ -1,1 +1,3 @@
-rootProject.name = "reproducer-project"
+rootProject.name = "synthetic-accessor-repro"
+
+includeBuild("plugin")
